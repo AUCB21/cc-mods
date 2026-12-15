@@ -273,6 +273,13 @@ export const register: Register = on => {
     )
   })
 
+  // The engine pushes a new reading (context, cost, or a limit moving a point): redraw now, not at the next 5 s tick.
+  on('session.measure', async ($, e, next) => {
+    const at = await $.clock.now()
+    await update($, tick, () => at)
+    return next(e)
+  })
+
   on('turn.step', async function* ($, e, next) {
     const res = yield* next(e)
     const u = res.usage

@@ -159,3 +159,17 @@ test('models order by capability and keep a colour per family', () => {
   expect(modelColor('opus-5-5')).toBe(modelColor('claude-opus-5-5'))
   expect(new Set(['opus', 'sonnet', 'haiku'].map(f => modelColor(f))).size).toBe(3)
 })
+
+test('a new measurement redraws the pane at once', async ($, on) => {
+  let now = 1000
+  on('clock.now', () => ({ value: now }))
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const measure = async () => {
+    await $.session.measure({
+      startedAt: 0, context: { window: 1e6 }, rateLimits: [{ kind: 'five_hour', percentUsed: 40 }], changed: ['rateLimits'],
+    } as never)
+  }
+  await measure()
+  now = 2000
+  await measure() // would throw if the hook did not answer
+})

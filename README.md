@@ -8,6 +8,7 @@ A usage monitor pane for Claude Code: per-session tokens (input, output, cache r
 
 <img src="docs/usage-monitor.png" alt="The usage monitor pane" width="420">
 
+- **v2** (branch `agent-usage-v2`): on desktop the pane is drawn as an SVG with a gauge, cards, burn-rate chart and embedded fonts; the terminal keeps the text view. v1 is the tag `agent-usage--v1.0.0`; compare with `git diff agent-usage--v1.0.0 agent-usage-v2 -- agent-usage`.
 - `/usage-monitor` opens the pane (it opens by itself on wide terminals and in the desktop app)
 - `/usage-by-agent` prints a per-agent table (main, Explore, general-purpose…)
 - the status line shows live totals

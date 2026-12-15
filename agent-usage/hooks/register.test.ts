@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { monitorSvg, rateSeries } from './panel'
 import { accent, bar, hitRate, k, planColor, runsOutAt, span, table } from './register'
 
 test('compact numbers and spans', () => {
@@ -30,6 +31,7 @@ test('a step passes its response through untouched', async ($, on) => {
     usage: { model: 'm', input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 90, cache_creation_input_tokens: 0 },
   }
   let status: string | undefined
+  on('clock.now', () => ({ value: 0 }))
   on('ui.status', (_$, e) => { status = e.text; return { value: undefined } })
   on('turn.step', async function* (_$, e) { return { ...response, index: e.index } })
   for (const index of [0, 1]) {
@@ -70,23 +72,61 @@ test('monitor pane draws on terminal and desktop', async ($, on) => {
     const stream = $.turn.step({ turnId: 'p', index, model, messageCount: 1 })
     while (!(await stream.next()).done);
   }
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const pane = await $.ui.mount({
+  const mount = (surface: 'terminal' | 'desktop') =>
+    $.ui.mount({
       plugin: 'agent-usage', surface, component: 'Pane', requestId: 'usage-monitor',
       viewport: { columns: 60, rows: 40 },
       props: { title: 'Usage monitor', isFocused: false, bodyColumns: 48, placement: 'dock' },
     })
-    expect(await pane.find({ text: 'USAGE MONITOR' })).toBeDefined()
-    expect(await pane.find({ text: 'runs out' })).toBeDefined()
-    expect(await pane.find({ text: '$1.50' })).toBeDefined()
-    expect(await pane.find({ text: 'session a1b2c3d4' })).toBeDefined()
-    expect(await pane.find({ text: 'This session' })).toBeDefined()
-    expect(await pane.find({ text: 'Usage by model' })).toBeDefined()
-    expect((await pane.findAll({ text: 'opus-5-5' })).length).toBeGreaterThanOrEqual(2) // its row + the mix label
-    expect((await pane.findAll({ text: 'haiku-5-5' })).length).toBeGreaterThanOrEqual(2)
-    // each model row carries its own in/out split: 10 in, 5 out, 85 cache read per step
-    expect(await pane.find({ text: 'in 10 · out 5 · cache read 85 · write 0' })).toBeDefined()
-  }
+  const pane = await mount('terminal')
+  expect(await pane.find({ text: 'USAGE MONITOR' })).toBeDefined()
+  expect(await pane.find({ text: 'runs out' })).toBeDefined()
+  expect(await pane.find({ text: '$1.50' })).toBeDefined()
+  expect(await pane.find({ text: 'session a1b2c3d4' })).toBeDefined()
+  expect(await pane.find({ text: 'This session' })).toBeDefined()
+  expect(await pane.find({ text: 'Usage by model' })).toBeDefined()
+  expect((await pane.findAll({ text: 'opus-5-5' })).length).toBeGreaterThanOrEqual(2) // its row + the mix label
+  expect((await pane.findAll({ text: 'haiku-5-5' })).length).toBeGreaterThanOrEqual(2)
+  // each model row carries its own in/out split: 10 in, 5 out, 85 cache read per step
+  expect(await pane.find({ text: 'in 10 · out 5 · cache read 85 · write 0' })).toBeDefined()
+  // desktop draws one SVG image (its text is not searchable; monitorSvg is tested below)
+  const desk = await mount('desktop')
+  const drawn = await desk.findAll({ type: 'Svg' })
+  expect(drawn).toHaveLength(1)
+})
+
+test('desktop svg: real numbers in, no invented ones', () => {
+  const u = { input: 100, output: 50, cacheRead: 800, cacheWrite: 100, requests: 2 }
+  const H = 3600e3
+  const { svg, height, alt } = monitorSvg({
+    width: 380, now: 2 * H, startedAt: 0, sessionId: 'a1b2c3d4-x', total: u,
+    models: [{ name: 'opus-5-5', usage: u, share: 100 }],
+    limits: [{ kind: 'five_hour', pct: 50, resetsAt: 5 * H, runsOutAt: 4 * H }, { kind: 'seven_day', pct: 20, resetsAt: 80 * H }],
+    context: { pct: 25, tokens: 50000, window: 200000 }, cost: 1.5, series: [0, 10, 20, 5], seriesMinutes: 10,
+  })
+  expect(svg.startsWith('<svg')).toBe(true)
+  expect(svg).toContain('runs out ~')
+  expect(svg).toContain('lasts until reset')
+  expect(svg).toContain('opus-5-5')
+  expect(alt).toContain('$1.50')
+  expect(height).toBeGreaterThan(400)
+  expect(svg.length).toBeLessThan(131072) // the Svg element's source limit
+  expect(svg).toContain("font-family:'JetBrains Mono'")
+  expect(svg.match(/<svg/g)?.length).toBe(1)
+  // no web fonts, scripts or remote loads
+  expect(svg).not.toMatch(/<script|https?:\/\/(?!www\.w3\.org)/)
+  // every text stays at or above 12px
+  for (const m of svg.matchAll(/font-size="([\d.]+)"/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(12)
+})
+
+test('burn-rate series buckets steps by time and ignores old ones', () => {
+  const M = 60000
+  const events = [{ at: 100 * M - 11 * M, tokens: 999 }, { at: 100 * M - 30000, tokens: 600 }, { at: 100 * M - 9.8 * M, tokens: 100 }]
+  const s = rateSeries(events, 100 * M, 10, 20)
+  expect(s).toHaveLength(20)
+  expect(s[19]).toBe(1200) // 600 tokens in a half-minute bucket
+  expect(s[0]).toBe(200)
+  expect(s.reduce((a, b) => a + b, 0) / 2).toBe(700) // the 11-minute-old step is dropped
 })
 
 test('limit projection: linear pace, none when it lasts', () => {

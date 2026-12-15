@@ -2,9 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Usage } from '../types'
+import { monitorSvg, rateSeries } from './panel'
 
 const byAgent = atom({ plugin: 'agent-usage', key: 'byAgent' } as const, {})
 const byModel = atom({ plugin: 'agent-usage', key: 'byModelUsage' } as const, {})
+// Bumped while the pane is open so clocks and countdowns redraw.
+const tick = atom({ plugin: 'agent-usage', key: 'tick' } as const, 0)
+const events: { at: number; tokens: number }[] = [] // every step's tokens, for the burn-rate chart
+const EVENT_KEEP_MS = 30 * 60000
 const PANE = 'usage-monitor'
 const types = new Map<string, string>() // agentId -> type; refilled lazily after a reload
 
@@ -90,6 +95,14 @@ export const register: Register = on => {
     await $.command.register({ name: 'usage-by-agent', description: 'Token usage of this session, split by agent type' })
     await $.command.register({ name: 'usage-monitor', description: 'Open the usage monitor pane' })
     void $.ui.open({ id: PANE, title: 'Usage monitor' })
+    // Redraw every 5 s while the pane is up; quiet otherwise.
+    $.clock.every(5000, () => {
+      void (async () => {
+        if (!(await $.ui.panes()).some(p => p.id === PANE)) return
+        const at = await $.clock.now()
+        await update($, tick, () => at)
+      })()
+    })
     return next(e)
   })
 
@@ -103,7 +116,9 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
+    await read($, tick)
     const rows = await read($, byAgent)
     const models = await read($, byModel) // model -> Usage
     const s = await $.session.usage()
@@ -141,6 +156,36 @@ export const register: Register = on => {
     const palette = ['suggestion', 'warning', 'success', 'claude', 'permission']
     const short = (m: string) => m.replace(/^claude-/, '').replace(/-\d{8}$/, '')
     const limits = s.rateLimits.filter(r => r.resetsAt)
+
+    if (e.surface === 'desktop' && 'Svg' in ui) {
+      const { Svg } = ui
+      const width = Math.max(300, Math.min(900, (e.props.bodyColumns || 40) * 8 - 8))
+      const { svg, height, alt } = monitorSvg({
+        width,
+        now,
+        startedAt: s.startedAt,
+        sessionId: sid,
+        total: t,
+        models: modelNames.map(m => ({ name: short(m), usage: models[m], share: share(m) })),
+        limits: s.rateLimits.map(r => {
+          const resetsAt = r.resetsAt ? Date.parse(r.resetsAt) : undefined
+          return {
+            kind: r.kind,
+            pct: r.percentUsed,
+            resetsAt,
+            runsOutAt: resetsAt && WINDOW_MS[r.kind] ? runsOutAt(r.percentUsed, resetsAt, WINDOW_MS[r.kind], now) : undefined,
+          }
+        }),
+        context:
+          s.context.percent !== undefined
+            ? { pct: s.context.percent, tokens: s.context.tokens ?? 0, window: s.context.window }
+            : undefined,
+        cost: s.cost?.usd,
+        series: rateSeries(events, now),
+        seriesMinutes: 10,
+      })
+      return <Svg source={svg} alt={alt} width={width} height={height} />
+    }
 
     return (
       <Box flexDirection="column">
@@ -252,6 +297,9 @@ export const register: Register = on => {
         },
       }
     }
+    const at = await $.clock.now()
+    events.push({ at, tokens: u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens })
+    while (events.length && events[0].at < at - EVENT_KEEP_MS) events.shift()
     await update($, byModel, m => add(m, u.model))
     const rows = await update($, byAgent, r => add(r, name))
     const t = total(Object.values(rows))

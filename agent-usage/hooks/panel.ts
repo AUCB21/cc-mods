@@ -26,15 +26,29 @@ const P = 16
 const GAP = 10
 
 const BG = '#12151c'
-const BLUE = '#6aa8ff'
+const BLUE = '#3cd6e6' // five hour: cyan
 const AMBER = '#ffb43d'
 const ORANGE = '#ff8a3d'
-const GREEN = '#3ee0a0'
-const TEAL = '#38e0cf'
-const VIOLET = '#b794ff'
+const GREEN = '#34d399'
+const TEAL = '#ffe14d' // context: yellow
+const VIOLET = '#e879f9' // seven day: magenta
 const RED = '#ff5d57'
-// Limits keep one cool colour each (blue, violet, teal, green); models take warm ones, so no two bars on screen look alike.
-const MODEL_COLORS = ['#ff7a59', '#ffc94d', '#ff7ab6', '#b6e35a', '#ff9f43']
+// Each limit keeps its own colour (cyan, magenta, yellow, green) and the models theirs (indigo, orange, lime), so no two bars look alike.
+// Models: by capability, top first. Opus indigo, Sonnet orange, Haiku lime; anything else gets a spare colour.
+const FAMILIES = ['fable', 'mythos', 'opus', 'sonnet', 'haiku'] as const
+const FAMILY_COLORS: Record<string, string> = { fable: '#b794ff', mythos: '#b794ff', opus: '#6c7bff', sonnet: '#ff9a3d', haiku: '#9be15d' }
+const SPARE_COLORS = ['#ff7ab6', '#ffd34d', '#38d9e0']
+export const modelRank = (name: string) => {
+  const i = FAMILIES.findIndex(f => name.toLowerCase().includes(f))
+  return i === -1 ? FAMILIES.length : i === 1 ? 0 : i // mythos ranks with fable
+}
+export const modelColor = (name: string, spare = 0) => {
+  const f = FAMILIES.find(f => name.toLowerCase().includes(f))
+  return f ? FAMILY_COLORS[f] : SPARE_COLORS[spare % SPARE_COLORS.length]
+}
+// Capability first, then bigger use first; spare colours follow that order.
+export const orderModels = <T extends { name: string; share: number }>(rows: T[]) =>
+  [...rows].sort((a, b) => modelRank(a.name) - modelRank(b.name) || b.share - a.share)
 // A bar keeps its own colour until it gets close to the limit.
 const warnColor = (pct: number, base: string) => (pct >= 95 ? RED : pct >= 80 ? ORANGE : base)
 const LIMIT_COLORS: Record<string, string> = { five_hour: BLUE, seven_day: VIOLET }
@@ -140,6 +154,9 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
   const total = sum(d.total)
   const burn = Math.round(total / mins)
   const hit = hitRate(d.total)
+  const models = orderModels(d.models)
+  let spare = 0
+  const colors = models.map(m => modelColor(m.name, modelRank(m.name) > 3 ? spare++ : 0))
   const five = d.limits.find(l => l.kind === 'five_hour')
   const hero = five ?? (d.context ? { kind: 'context', pct: d.context.pct, resetsAt: undefined } : undefined)
   let body = ''
@@ -220,14 +237,14 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
   y += 8
 
   // Usage by model.
-  body += heading(y, W, 'Usage by model', `${d.models.length} model${d.models.length === 1 ? '' : 's'}`)
+  body += heading(y, W, 'Usage by model', `${models.length} model${models.length === 1 ? '' : 's'}`)
   y += 34
-  if (!d.models.length) {
+  if (!models.length) {
     body += text(P, y + 14, 'No model requests yet.', { size: 13, cls: 'm' })
     y += 30
   }
-  d.models.forEach((m, i) => {
-    const c = MODEL_COLORS[i % MODEL_COLORS.length]
+  models.forEach((m, i) => {
+    const c = colors[i]
     const u = m.usage
     body += `<rect x="${P}" y="${y + 4}" width="10" height="10" rx="2" fill="${c}" transform="rotate(45 ${P + 5} ${y + 9})"/>`
     body += text(P + 20, y + 15, m.name, { size: 15, weight: 700, cls: 't', mono: true })
@@ -238,12 +255,12 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
     body += bar(`m-model-${i}`, P, y + 82, inner, 8, m.share, c)
     y += 106
   })
-  if (d.models.length > 1) {
+  if (models.length > 1) {
     body += text(P, y + 12, 'Model mix', { size: 12.5, cls: 'm' })
     let x = P
-    d.models.forEach((m, i) => {
+    models.forEach((m, i) => {
       const w = Math.max(3, (inner * m.share) / 100)
-      body += `<rect x="${x.toFixed(1)}" y="${y + 22}" width="${Math.min(w, P + inner - x).toFixed(1)}" height="12" fill="${MODEL_COLORS[i % MODEL_COLORS.length]}"/>`
+      body += `<rect x="${x.toFixed(1)}" y="${y + 22}" width="${Math.min(w, P + inner - x).toFixed(1)}" height="12" fill="${colors[i]}"/>`
       x += w
     })
     y += 48

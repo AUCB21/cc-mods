@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Usage } from '../types'
-import { monitorSvg, rateSeries } from './panel'
+import { monitorSvg, orderModels, rateSeries } from './panel'
 
 const byAgent = atom({ plugin: 'agent-usage', key: 'byAgent' } as const, {})
 const byModel = atom({ plugin: 'agent-usage', key: 'byModelUsage' } as const, {})
@@ -151,8 +151,9 @@ export const register: Register = on => {
     const rule = <Text dimColor>{'─'.repeat(cols - 1)}</Text>
 
     const modelTotal = sum(total(Object.values(models)))
-    const modelNames = Object.keys(models).sort((a, b) => sum(models[b]) - sum(models[a]))
     const share = (m: string) => (modelTotal ? (sum(models[m]) / modelTotal) * 100 : 0)
+    // capability first (Opus, Sonnet, Haiku), then by use
+    const modelNames = orderModels(Object.keys(models).map(name => ({ name, share: share(name) }))).map(r => r.name)
     const palette = ['suggestion', 'warning', 'success', 'claude', 'permission']
     const short = (m: string) => m.replace(/^claude-/, '').replace(/-\d{8}$/, '')
     const limits = s.rateLimits.filter(r => r.resetsAt)

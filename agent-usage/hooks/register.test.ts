@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { monitorSvg, rateSeries } from './panel'
+import { modelColor, modelRank, monitorSvg, orderModels, rateSeries } from './panel'
 import { accent, bar, hitRate, k, planColor, runsOutAt, span, table } from './register'
 
 test('compact numbers and spans', () => {
@@ -148,4 +148,14 @@ test('plan limit colors: yellow 65, orange 80, red 95', () => {
 test('session accent is stable per id', () => {
   expect(accent('abc')).toBe(accent('abc'))
   expect(accent('abc')).toMatch(/^#[0-9a-f]{6}$/)
+})
+
+test('models order by capability and keep a colour per family', () => {
+  const rows = [
+    { name: 'haiku-5-5', share: 60 }, { name: 'opus-5-5', share: 5 }, { name: 'sonnet-5-5', share: 35 }, { name: 'claude-opus-5-5', share: 1 },
+  ]
+  expect(orderModels(rows).map(r => r.name)).toEqual(['opus-5-5', 'claude-opus-5-5', 'sonnet-5-5', 'haiku-5-5'])
+  expect(modelRank('fable-5-2')).toBeLessThan(modelRank('opus-5-5'))
+  expect(modelColor('opus-5-5')).toBe(modelColor('claude-opus-5-5'))
+  expect(new Set(['opus', 'sonnet', 'haiku'].map(f => modelColor(f))).size).toBe(3)
 })

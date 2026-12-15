@@ -248,10 +248,10 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
     const u = m.usage
     body += `<rect x="${P}" y="${y + 4}" width="10" height="10" rx="2" fill="${c}" transform="rotate(45 ${P + 5} ${y + 9})"/>`
     body += text(P + 20, y + 15, m.name, { size: 15, weight: 700, cls: 't', mono: true })
-    body += text(W - P, y + 15, `${m.share.toFixed(1)}%`, { size: 17, weight: 700, anchor: 'end', fill: c, mono: true })
+    body += text(W - P, y + 68, `${m.share.toFixed(1)}%`, { size: 22, weight: 700, anchor: 'end', fill: c, mono: true })
     body += text(P, y + 37, fit(`${compact(sum(u))} tok · ${u.requests} req · ${hitRate(u)}% hit`, 12.5, inner), { size: 12.5, cls: 's' })
-    body += text(P, y + 55, fit(`In ${compact(u.input)} · out ${compact(u.output)}`, 12.5, inner), { size: 12.5, cls: 'm' })
-    body += text(P, y + 72, fit(`Cache read ${compact(u.cacheRead)} · write ${compact(u.cacheWrite)}`, 12.5, inner), { size: 12.5, cls: 'm' })
+    body += text(P, y + 55, fit(`In ${compact(u.input)} · out ${compact(u.output)}`, 12.5, inner - 90), { size: 12.5, cls: 'm' })
+    body += text(P, y + 72, fit(`Cache read ${compact(u.cacheRead)} · write ${compact(u.cacheWrite)}`, 12.5, inner - 90), { size: 12.5, cls: 'm' })
     body += bar(`m-model-${i}`, P, y + 82, inner, 8, m.share, c)
     y += 106
   })

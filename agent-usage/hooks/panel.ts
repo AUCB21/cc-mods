@@ -1,7 +1,6 @@
 // Desktop drawing of the usage monitor: one SVG, built from real session numbers only.
 // Pure on purpose: no engine calls, so it can be tested with plain objects.
 import type { Usage } from '../types'
-import { FONT_CSS } from './fonts'
 
 export type Limit = { kind: string; pct: number; resetsAt?: number; runsOutAt?: number }
 export type ModelRow = { name: string; usage: Usage; share: number }
@@ -37,7 +36,7 @@ const RED = '#ff5d57'
 const MODEL_COLORS = [BLUE, AMBER, GREEN, VIOLET, '#ff7ab6']
 
 // Drawn as an image, the SVG sees the OS colour scheme, not the app's: so one fixed dark theme with strong contrast.
-const CSS = `<style>${FONT_CSS}
+const CSS = `<style>
 .t{fill:#f5f7fb}.s{fill:#c8cedb}.m{fill:#9ca6b8}.tile{fill:#1d222d}.trk{fill:#343c4b}
 .live{animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.3}}
 @media (prefers-reduced-motion: reduce){.live{animation:none}}

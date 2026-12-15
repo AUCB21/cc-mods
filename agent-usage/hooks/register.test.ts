@@ -111,7 +111,7 @@ test('desktop svg: real numbers in, no invented ones', () => {
   expect(alt).toContain('$1.50')
   expect(height).toBeGreaterThan(400)
   expect(svg.length).toBeLessThan(131072) // the Svg element's source limit
-  expect(svg).toContain("font-family:'JetBrains Mono'")
+  expect(svg).toContain("'JetBrains Mono'")
   expect(svg.match(/<svg/g)?.length).toBe(1)
   // no web fonts, scripts or remote loads
   expect(svg).not.toMatch(/<script|https?:\/\/(?!www\.w3\.org)/)

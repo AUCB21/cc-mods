@@ -105,8 +105,8 @@ test('desktop svg: real numbers in, no invented ones', () => {
     context: { pct: 25, tokens: 50000, window: 200000 }, cost: 1.5, series: [0, 10, 20, 5], seriesMinutes: 10,
   })
   expect(svg.startsWith('<svg')).toBe(true)
-  expect(svg).toContain('runs out ~')
-  expect(svg).toContain('lasts until reset')
+  expect(svg).toContain('Runs out ~')
+  expect(svg).toContain('Lasts until reset')
   expect(svg).toContain('opus-5-5')
   expect(alt).toContain('$1.50')
   expect(height).toBeGreaterThan(400)

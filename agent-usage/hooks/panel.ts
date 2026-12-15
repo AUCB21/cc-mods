@@ -33,7 +33,12 @@ const GREEN = '#3ee0a0'
 const TEAL = '#38e0cf'
 const VIOLET = '#b794ff'
 const RED = '#ff5d57'
-const MODEL_COLORS = [BLUE, AMBER, GREEN, VIOLET, '#ff7ab6']
+// Limits keep one cool colour each (blue, violet, teal, green); models take warm ones, so no two bars on screen look alike.
+const MODEL_COLORS = ['#ff7a59', '#ffc94d', '#ff7ab6', '#b6e35a', '#ff9f43']
+// A bar keeps its own colour until it gets close to the limit.
+const warnColor = (pct: number, base: string) => (pct >= 95 ? RED : pct >= 80 ? ORANGE : base)
+const LIMIT_COLORS: Record<string, string> = { five_hour: BLUE, seven_day: VIOLET }
+const title = (s: string) => s.replace('_', ' ').replace(/^./, c => c.toUpperCase())
 
 // Drawn as an image, the SVG sees the OS colour scheme, not the app's: so one fixed dark theme with strong contrast.
 const CSS = `<style>
@@ -145,11 +150,11 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
   body += text(P, 38, 'Usage monitor', { size: 23, weight: 600, cls: 't', disp: true })
   body += text(P, 63, `Σ ${compact(total)} tokens this session`, { size: 14, cls: 's' })
   body += `<circle class="live" cx="${P + 5}" cy="84" r="3.5" fill="${GREEN}"/>`
-  body += text(P + 16, 89, `live · ${hhmm(d.now)} · up ${span(d.now - d.startedAt)}`, { size: 12.5, cls: 'm' })
+  body += text(P + 16, 89, `Live · ${hhmm(d.now)} · up ${span(d.now - d.startedAt)}`, { size: 12.5, cls: 'm' })
   if (hero) {
-    body += ring(cx, 56, 31, hero.pct, levelColor(hero.pct))
+    body += ring(cx, 56, 31, hero.pct, warnColor(hero.pct, LIMIT_COLORS[hero.kind] ?? TEAL))
     body += text(cx, 62, `${hero.pct.toFixed(0)}%`, { size: 17, weight: 700, cls: 't', anchor: 'middle', mono: true })
-    body += text(cx, 108, hero.kind === 'five_hour' ? '5h limit' : hero.kind.replace('_', ' '), { size: 12.5, cls: 'm', anchor: 'middle' })
+    body += text(cx, 108, hero.kind === 'five_hour' ? '5-hour limit' : title(hero.kind), { size: 12.5, cls: 'm', anchor: 'middle' })
   }
   y = 124
 
@@ -157,9 +162,9 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
   const tw = (inner - GAP) / 2
   const th = 104
   const tiles: [string, string, string, string?][] = [
-    ['This session', compact(total), ' tok', `in ${compact(d.total.input)} · out ${compact(d.total.output)}`],
+    ['This session', compact(total), ' tok', `In ${compact(d.total.input)} · out ${compact(d.total.output)}`],
     ['Burn rate', compact(burn), ' tok/min'],
-    ['Est. cost', d.cost !== undefined ? `$${d.cost.toFixed(2)}` : '–', '', d.cost !== undefined ? `$${(d.cost / mins).toFixed(4)}/min` : 'no cost data'],
+    ['Est. cost', d.cost !== undefined ? `$${d.cost.toFixed(2)}` : '–', '', d.cost !== undefined ? `$${(d.cost / mins).toFixed(4)}/min` : 'No cost data'],
     ['Cache hit', `${hit}%`, '', `${compact(d.total.cacheRead)} read`],
   ]
   tiles.forEach(([label, value, unit, sub], i) => {
@@ -173,7 +178,7 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
       '</text>'
     if (label === 'Burn rate') {
       body += sparkline('spk', x + 14, ty + 62, tw - 28, 22, d.series, AMBER)
-      body += text(x + 14, ty + 98, `last ${d.seriesMinutes} min`, { size: 12, cls: 'm' })
+      body += text(x + 14, ty + 98, `Last ${d.seriesMinutes} min`, { size: 12, cls: 'm' })
     } else if (label === 'Cache hit') {
       body += bar('bar-hit', x + 14, ty + 66, tw - 28, 7, hit, GREEN)
       body += text(x + 14, ty + 92, fit(sub ?? '', 12.5, tw - 28), { size: 12.5, cls: 's' })
@@ -184,25 +189,25 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
   y += 2 * th + GAP + 26
 
   // Plan limits and context.
-  body += heading(y, W, 'Plan limits', 'live quota')
+  body += heading(y, W, 'Plan limits', 'Live quota')
   y += 34
   const meters: { id: string; label: string; pct: number; sub: string; color: string }[] = d.limits.map(l => ({
     id: `m-${l.kind}`,
-    label: l.kind.replace('_', ' '),
+    label: title(l.kind),
     pct: l.pct,
-    sub: l.resetsAt ? `resets ${when(l.resetsAt, d.now)} · in ${span(l.resetsAt - d.now)}` : '',
-    color: levelColor(l.pct),
+    sub: l.resetsAt ? `Resets ${when(l.resetsAt, d.now)} · ${span(l.resetsAt - d.now)} left` : '',
+    color: warnColor(l.pct, LIMIT_COLORS[l.kind] ?? VIOLET),
   }))
   if (d.context)
     meters.push({
       id: 'm-ctx',
-      label: 'context',
+      label: 'Context',
       pct: d.context.pct,
-      sub: `${compact(d.context.tokens)} / ${compact(d.context.window)} window`,
-      color: TEAL,
+      sub: `${compact(d.context.tokens)} of ${compact(d.context.window)} tokens`,
+      color: warnColor(d.context.pct, TEAL),
     })
   if (!meters.length) {
-    body += text(P, y + 14, 'No limit data reported yet.', { size: 13, cls: 'm' })
+    body += text(P, y + 14, 'No limit data yet.', { size: 13, cls: 'm' })
     y += 30
   }
   for (const m of meters) {
@@ -227,9 +232,9 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
     body += `<rect x="${P}" y="${y + 4}" width="10" height="10" rx="2" fill="${c}" transform="rotate(45 ${P + 5} ${y + 9})"/>`
     body += text(P + 20, y + 15, m.name, { size: 15, weight: 700, cls: 't', mono: true })
     body += text(W - P, y + 15, `${m.share.toFixed(1)}%`, { size: 17, weight: 700, anchor: 'end', fill: c, mono: true })
-    body += text(P, y + 37, fit(`${compact(sum(u))} tok · ${u.requests} req · hit ${hitRate(u)}%`, 12.5, inner), { size: 12.5, cls: 's' })
-    body += text(P, y + 55, fit(`in ${compact(u.input)} · out ${compact(u.output)}`, 12.5, inner), { size: 12.5, cls: 'm' })
-    body += text(P, y + 72, fit(`cache read ${compact(u.cacheRead)} · write ${compact(u.cacheWrite)}`, 12.5, inner), { size: 12.5, cls: 'm' })
+    body += text(P, y + 37, fit(`${compact(sum(u))} tok · ${u.requests} req · ${hitRate(u)}% hit`, 12.5, inner), { size: 12.5, cls: 's' })
+    body += text(P, y + 55, fit(`In ${compact(u.input)} · out ${compact(u.output)}`, 12.5, inner), { size: 12.5, cls: 'm' })
+    body += text(P, y + 72, fit(`Cache read ${compact(u.cacheRead)} · write ${compact(u.cacheWrite)}`, 12.5, inner), { size: 12.5, cls: 'm' })
     body += bar(`m-model-${i}`, P, y + 82, inner, 8, m.share, c)
     y += 106
   })
@@ -247,21 +252,21 @@ export const monitorSvg = (d: Snap): { svg: string; height: number; alt: string 
 
   // Predictions from the current pace.
   if (d.limits.length) {
-    body += heading(y, W, 'Predictions', 'from current pace')
+    body += heading(y, W, 'Predictions', 'From current pace')
     y += 34
     for (const l of d.limits) {
       body += tile(P, y, inner, 66)
       const c = l.runsOutAt ? levelColor(Math.max(l.pct, 80)) : GREEN
       body += `<rect x="${P}" y="${y + 12}" width="4" height="42" rx="2" fill="${c}"/>`
-      body += text(P + 18, y + 24, l.kind.replace('_', ' '), { size: 12.5, cls: 'm' })
-      body += text(P + 18, y + 50, l.runsOutAt ? `runs out ~${when(l.runsOutAt, d.now)}` : 'lasts until reset', { size: 17, weight: 600, fill: c, disp: true })
-      if (l.resetsAt) body += text(W - P - 14, y + 50, fit(`resets ${when(l.resetsAt, d.now)}`, 12.5, inner / 2), { size: 12.5, cls: 's', anchor: 'end' })
+      body += text(P + 18, y + 24, title(l.kind), { size: 12.5, cls: 'm' })
+      body += text(P + 18, y + 50, l.runsOutAt ? `Runs out ~${when(l.runsOutAt, d.now)}` : 'Lasts until reset', { size: 17, weight: 600, fill: c, disp: true })
+      if (l.resetsAt) body += text(W - P - 14, y + 50, fit(`Resets ${when(l.resetsAt, d.now)}`, 12.5, inner / 2), { size: 12.5, cls: 's', anchor: 'end' })
       y += 66 + GAP
     }
   }
 
   body += text(P, y + 14, fit('Cost is an API list-price estimate, not a bill.', 12, inner), { size: 12, cls: 'm' })
-  body += text(P, y + 32, `session ${d.sessionId.slice(0, 8)} · ${d.total.requests} requests`, { size: 12, cls: 'm' })
+  body += text(P, y + 32, `Session ${d.sessionId.slice(0, 8)} · ${d.total.requests} requests`, { size: 12, cls: 'm' })
   y += 52
 
   const alt =

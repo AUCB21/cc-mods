@@ -1,7 +1,7 @@
 {
   "name": "agent-usage",
-  "version": "1.0.0",
-  "description": "Usage monitor pane: session tokens, cache hit %, usage per model, plan limits with reset times and run-out prediction (screenshot at homepage)",
+  "version": "2.0.0",
+  "description": "Usage monitor pane: session tokens, cache hit %, usage per model, plan limits with reset times and run-out prediction. Desktop draws a gauge-and-cards SVG; terminal keeps the text view.",
   "types": "./types/index.d.ts",
   "author": {
     "name": "AUCB21"

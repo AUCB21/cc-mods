@@ -11,7 +11,7 @@ A usage monitor pane for Claude Code: per-session tokens (input, output, cache r
 - `/usage-by-agent` prints a per-agent table (main, Explore, general-purpose…)
 - the status line shows live totals
 
-<img src="docs/usage-monitor.png" alt="The usage monitor pane" width="420">
+<img src="docs/usage-monitor.png" alt="Usage monitor" width="450">
 
 ### Install
 
